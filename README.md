@@ -1,84 +1,90 @@
-# Mini Agent Setup (`/opt/claude`)
+```markdown
+# Claude Agent SDK Orchestrator (`cobamin.py`)
 
-Panduan singkat untuk menyiapkan environment, virtual environment, dan menjalankan `mini_agent.py` dengan skill `ponytail`.
+Runner Python berbasis `claude-agent-sdk` untuk menjalankan agen secara persisten di `/opt/claude`, dengan dukungan file prompt, resume session, injeksi aturan **Ponytail**, dan hook **RTK** pada perintah `Bash`.
 
-## Prasyarat
+## Prerequisites
 
-- Python 3
-- Akses `sudo` (untuk membuat direktori `/opt/claude`)
-- API Key Anthropic (`ANTHROPIC_API_KEY`)
+- **OS:** Linux (diuji di Kali Linux) / macOS
+- **Python:** 3.10+ (environment aktif memakai Python 3.14)
+- **Kredensial:** `ANTHROPIC_API_KEY` (kredit Claude Platform / API)
+- **Opsional:**
+  - `rtk` di `PATH` untuk kompresi output perintah shell
+  - File aturan Ponytail di `skills/ponytail/SKILL.md`
 
----
-
-## Step 1: Siapkan Direktori & Virtual Environment
-
-Buat struktur direktori, atur hak akses, lalu buat virtual environment khusus untuk agent dan install dependency `anthropic`.
+## Setup Virtualenv & Dependencies
 
 ```bash
-sudo mkdir -p /opt/claude/skills/ponytail
-sudo chown -R "$USER:$USER" /opt/claude
 cd /opt/claude
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install claude-agent-sdk anyio
 
-# Virtualenv khusus agent (jika belum ada)
-python3 -m venv /opt/claude/.venv
-source /opt/claude/.venv/bin/activate
-pip install anthropic
 ```
 
----
+## Siapkan Ponytail & RTK
 
-## Step 2: Siapkan `mini_agent.py`
+### 1. Ponytail
 
-Letakkan file `mini_agent.py` di dalam direktori `/opt/claude/mini_agent.py`.
+Taruh aturan sistem di `skills/ponytail/SKILL.md`. Script otomatis membacanya dan meng-append ke `system_prompt` (`preset: "claude_code"`).
 
-Struktur direktori yang diharapkan:
+```bash
+mkdir -p /opt/claude/skills/ponytail
+# letakkan SKILL.md di /opt/claude/skills/ponytail/SKILL.md
 
-```text
-/opt/claude/
-├── .venv/
-├── mini_agent.py
-└── skills/
-    └── ponytail/
 ```
 
----
+### 2. RTK (Rust Token Killer)
 
-## Step 3: Konfigurasi Environment & Jalankan Agent
+Pastikan binary `rtk` terpasang dan terbaca di `PATH`:
 
-Aktifkan virtual environment dan atur environment variable yang dibutuhkan.
+```bash
+which rtk && rtk --version
+
+```
+
+Hook `PreToolUse` pada `Bash` akan me-rewrite perintah tunggal yang cocok (seperti `ls`, `git`, `pytest`, `rg`, `docker`) ke `rtk <cmd>` dan melewati perintah chaining/pipe kompleks (`&&`, `||`, `|`, `;`).
+
+## Konfigurasi `.env`
+
+Buat `/opt/claude/.env` (1 baris utuh, tanpa kutip terpotong):
+
+```env
+ANTHROPIC_API_KEY=sk-ant-...
+# Opsional:
+# ANTHROPIC_BASE_URL=[https://api.anthropic.com](https://api.anthropic.com)
+
+```
+
+## Cara Pakai
 
 ```bash
 source /opt/claude/.venv/bin/activate
-export ANTHROPIC_API_KEY="sk-ant-..."
 
-# Opsional: aktifkan jika traffic dilewatkan melalui proxy lokal
-export ANTHROPIC_BASE_URL="[http://127.0.0.1:8080](http://127.0.0.1:8080)"
+# Prompt langsung (resume otomatis dari .agent_session jika ada)
+python3 cobamin.py "Audit struktur repo lalu tulis ARCHITECTURE.md"
+
+# Baca prompt dari file (relatif ke /opt/claude atau path absolut)
+python3 cobamin.py promptcredshunter.txt
+
+# Mulai session baru (menghapus .agent_session lama)
+python3 cobamin.py --new "Cek isi /opt/claude dengan ls lalu balas OK."
+
 ```
 
-### Mode Interaktif
+## State & Session
 
-Default menggunakan `--dir /opt/claude` dan `--model claude-sonnet-5-5`:
+* **Session ID aktif:** `/opt/claude/.agent_session`
+* **Riwayat transcript SDK:** `~/.claude/projects/<encoded-cwd>/<sessionId>.jsonl`
+* **Balik ke session lama:** timpa isi `.agent_session` dengan ID `.jsonl` yang diinginkan, lalu jalankan tanpa `--new`.
 
-```bash
-python3 /opt/claude/mini_agent.py --ponytail full
+## Troubleshooting Singkat
+
+* **`ModuleNotFoundError: No module named 'claude_agent_sdk'`:** pastikan memakai `/opt/claude/.venv/bin/python3`.
+* **`Not logged in · Please run /login`:** cek isi/format `.env` dan pastikan `ANTHROPIC_API_KEY` valid serta diteruskan ke `ClaudeAgentOptions(env=...)`.
+* **Terlihat menggantung:** cek `rtk` atau proses CLI yang menunggu input, lalu uji dengan `--new`.
+
 ```
 
-### Mode Sekali Jalan (One-shot)
-
-Menjalankan tugas spesifik pada sub-folder proyek di dalam `/opt/claude`:
-
-```bash
-python3 /opt/claude/mini_agent.py --dir /opt/claude/my-scanner --ponytail ultra "Audit error handling dan jalankan test."
 ```
-
----
-
-## Referensi Opsi Umum
-
-| Opsi / Env | Keterangan |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | API key Anthropic untuk autentikasi |
-| `ANTHROPIC_BASE_URL` | Endpoint custom/proxy lokal (opsional) |
-| `--dir` | Target direktori kerja (default: `/opt/claude`) |
-| `--model` | Model yang digunakan (default: `claude-sonnet-5-5`) |
-| `--ponytail` | Mode skill ponytail (contoh: `full`, `ultra`) |
