@@ -33,6 +33,7 @@ mkdir -p /opt/claude/skills/ponytail
 ### 2. RTK (Rust Token Killer)
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh
 which rtk && rtk --version
 
 ```
