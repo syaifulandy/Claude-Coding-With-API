@@ -69,7 +69,3 @@ python3 agent_runner.py --new "Cek isi /opt/claude dengan ls lalu balas OK."
 * **`ModuleNotFoundError: No module named 'claude_agent_sdk'`:** pakai `/opt/claude/.venv/bin/python3`.
 * **`Not logged in · Please run /login`:** cek format `.env` dan pastikan `ANTHROPIC_API_KEY` terkirim ke `ClaudeAgentOptions(env=...)`.
 * **Terlihat menggantung:** cek `rtk` atau proses CLI yang menunggu input, lalu uji dengan `--new`.
-
-```
-
-```
