@@ -45,6 +45,7 @@ Hook `PreToolUse` pada `Bash` akan me-rewrite perintah tunggal yang cocok (`ls`,
 ```env
 ANTHROPIC_API_KEY=sk-ant-...
 # ANTHROPIC_BASE_URL=[https://api.anthropic.com](https://api.anthropic.com)
+# ANTHROPIC_MODEL=claude-sonnet-5-6
 
 ```
 
