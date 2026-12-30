@@ -104,6 +104,8 @@ async def main():
     if not api_key:
         sys.exit(f"ERROR: ANTHROPIC_API_KEY tidak ditemukan di env maupun {ENV_FILE}")
 
+    model_name = os.environ.get("ANTHROPIC_MODEL", "").strip() or None
+
     prompt, new_session = load_prompt(sys.argv[1:])
     if new_session and STATE_FILE.exists():
         STATE_FILE.unlink()
@@ -113,22 +115,26 @@ async def main():
     has_rtk = bool(shutil.which("rtk"))
 
     print(
-        f"[start] resume={resume_id!r} prompt_len={len(prompt)} "
-        f"ponytail={bool(ponytail)} rtk={has_rtk}",
+        f"[start] model={model_name or 'default'} resume={resume_id!r} "
+        f"prompt_len={len(prompt)} ponytail={bool(ponytail)} rtk={has_rtk}",
         flush=True,
     )
 
     sdk_env = {"ANTHROPIC_API_KEY": api_key}
     if os.environ.get("ANTHROPIC_BASE_URL"):
         sdk_env["ANTHROPIC_BASE_URL"] = os.environ["ANTHROPIC_BASE_URL"]
+    if model_name:
+        sdk_env["ANTHROPIC_MODEL"] = model_name
 
     opts = ClaudeAgentOptions(
         cwd=str(ROOT),
+        model=model_name,
         allowed_tools=["Read", "Edit", "Write", "Bash", "Glob", "Grep"],
         permission_mode="acceptEdits",
         resume=resume_id,
         max_turns=20,
         env=sdk_env,
+        stderr=lambda line: print(f"[cli-err] {line}", file=sys.stderr, flush=True),
         system_prompt={
             "type": "preset",
             "preset": "claude_code",
@@ -145,15 +151,31 @@ async def main():
         else None,
     )
 
-    async for msg in query(prompt=prompt, options=opts):
-        if isinstance(msg, AssistantMessage):
-            for b in msg.content:
-                if isinstance(b, TextBlock):
-                    print(b.text, end="", flush=True)
-        elif isinstance(msg, ResultMessage):
-            if msg.session_id:
-                STATE_FILE.write_text(msg.session_id)
-            print(f"\n[done] session_id={msg.session_id}", flush=True)
+    got_result = False
+    seen_model = None
+    try:
+        async for msg in query(prompt=prompt, options=opts):
+            if isinstance(msg, AssistantMessage):
+                if getattr(msg, "model", None) and msg.model != seen_model:
+                    seen_model = msg.model
+                    print(f"\n[model] {seen_model}", flush=True)
+                for b in msg.content:
+                    if isinstance(b, TextBlock):
+                        print(b.text, end="", flush=True)
+            elif isinstance(msg, ResultMessage):
+                got_result = True
+                if msg.session_id:
+                    STATE_FILE.write_text(msg.session_id)
+                print(f"\n[done] session_id={msg.session_id}", flush=True)
+    except Exception as exc:
+        if got_result:
+            print(
+                f"\n[warn] stream error setelah ResultMessage: {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            raise
 
 
 anyio.run(main)
